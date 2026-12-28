@@ -3,6 +3,6 @@
 // as regras de acesso ficam no servidor (supabase/01-estrutura.sql).
 // Enquanto estiver em branco, a Área dos Irmãos mostra "em construção".
 window.ALVORADA_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: ""
+  supabaseUrl: "https://kkoccdwrxngiywdhhzsw.supabase.co",
+  supabaseAnonKey: "sb_publishable_sLUtTV4dl7ghWT5efIz6FQ_V1eRHjQ2"
 };

@@ -361,6 +361,19 @@ create policy areas_alterar on public.areas for update to authenticated
 
 create policy registro_ver on public.registro for select to authenticated using (pode('configuracoes'));
 
+-- Acesso às tabelas pela API: só para quem fez login (as regras acima
+-- decidem o resto). Quem não fez login (anon) não recebe nada.
+-- O projeto foi criado sem "acesso automático a novas tabelas".
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.irmaos, public.situacoes, public.cargos, public.gestoes,
+  public.cargos_irmao, public.areas, public.registro
+  to authenticated;
+revoke all on
+  public.irmaos, public.situacoes, public.cargos, public.gestoes,
+  public.cargos_irmao, public.areas, public.registro
+  from anon;
+
 -- Quem não fez login não chama as funções.
 revoke execute on function public.meu_irmao_id(), public.sou_admin(), public.meus_cargos(),
   public.pode(text), public.meu_perfil() from anon, public;
