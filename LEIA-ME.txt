@@ -1,0 +1,42 @@
+SITE DA A∴R∴L∴S∴ ALVORADA Nº 130
+Versão local (ainda não publicada)
+
+COMO ABRIR
+Dê dois cliques em index.html (Chrome ou Edge).
+
+ESTRUTURA
+index.html .............. página pública da Loja
+assets\ ................. estilo do site e brasão em tamanho para a web
+irmaos\index.html ....... Área dos Irmãos
+irmaos\balaustre\ ....... App Balaústre (cópia, não editar aqui)
+irmaos\balaustres\ ...... Arquivo de Balaústres: AM, CM, MM e a página
+                          que lista todos (lista.js é gerada pelo app)
+atualizar-app.ps1 ....... copia o app para irmaos\balaustre
+
+O APP BALAÚSTRE
+O app continua sendo editado na pasta App-Balaustre-Portatil, ao lado
+desta. Depois de cada mudança no app, rode no PowerShell, dentro desta
+pasta:  .\atualizar-app.ps1
+
+DADOS DO APP
+O app guarda os dados no navegador. Antes de usar o app pelo site,
+abra o app antigo, vá em Configurações > "Cópia de segurança dos dados" >
+"Exportar dados", e depois importe o arquivo no app do site. Faça a
+exportação de tempos em tempos como cópia de segurança.
+
+ARQUIVO DE BALAÚSTRES
+No app, em Configurações > "Arquivo de balaústres", clique em "Escolher
+pasta" e escolha a pasta irmaos\balaustres deste site (uma vez só).
+Daí em diante, "Gerar Word" salva o balaústre direto na subpasta do grau
+(AM, CM ou MM) e atualiza a página "Arquivo de Balaústres".
+Se copiar um balaústre para a pasta à mão, clique em "Atualizar lista".
+
+TEXTOS A PREENCHER
+Os trechos em laranja tracejado na página pública ("A preencher: ...")
+são informações que a Loja ainda precisa escrever: história, rito,
+dia e horário das sessões, e-mail e redes sociais.
+
+ANTES DE PUBLICAR (IMPORTANTE)
+1. A Área dos Irmãos (pasta irmaos) precisa de senha no servidor. Hoje
+   ela abre sem senha, e o app traz o quadro da Loja com nomes e CIM.
+2. Revisar e preencher todos os trechos "A preencher".

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Área restrita: não deve aparecer em buscadores. -->
+  <meta name="robots" content="noindex, nofollow">
+  <title>Área dos Irmãos — Loja Alvorada nº 130</title>
+  <link rel="icon" href="../assets/brasao-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+
+  <header class="topo">
+    <div class="container">
+      <a class="marca" href="../index.html">
+        <img src="../assets/brasao-192.png" alt="">
+        <span>Alvorada nº 130</span>
+      </a>
+      <nav class="menu" aria-label="Navegação">
+        <a href="../index.html">← Site da Loja</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="capa-irmaos">
+      <div class="container">
+        <h1>Área dos Irmãos</h1>
+        <p>Ferramentas e documentos de uso interno da Loja.</p>
+      </div>
+    </section>
+
+    <section class="secao">
+      <div class="container">
+        <div class="ferramentas">
+          <a class="ferramenta" href="balaustre/index.html">
+            <span class="selo selo-ativo">Disponível</span>
+            <h3>Balaústre</h3>
+            <p>Lavrar o balaústre da sessão: presença, leitura, expediente, ordem do dia, palavra e Word com o timbre da Loja.</p>
+          </a>
+          <a class="ferramenta" href="balaustres/index.html">
+            <span class="selo selo-ativo">Disponível</span>
+            <h3>Arquivo de Balaústres</h3>
+            <p>Todos os balaústres lavrados, por grau, número e data da sessão.</p>
+          </a>
+          <div class="ferramenta em-breve">
+            <span class="selo selo-breve">Em breve</span>
+            <h3>Agenda da Loja</h3>
+            <p>Sessões, cerimônias e eventos da administração.</p>
+          </div>
+          <div class="ferramenta em-breve">
+            <span class="selo selo-breve">Em breve</span>
+            <h3>Documentos</h3>
+            <p>Manuais, modelos e documentos da GLSC usados pela Secretaria.</p>
+          </div>
+          <div class="ferramenta em-breve">
+            <span class="selo selo-breve">Em breve</span>
+            <h3>Avisos</h3>
+            <p>Comunicados da Administração aos Irmãos do quadro.</p>
+          </div>
+        </div>
+
+        <p class="aviso"><strong>Versão local.</strong> Por enquanto esta área abre sem senha. Antes de colocar o site no ar, ela precisa ser protegida no servidor, porque o app do balaústre traz o quadro da Loja (nomes e CIM).</p>
+      </div>
+    </section>
+
+    <!-- Na internet (fora deste computador) a área ainda não tem login: mostra só o aviso. -->
+    <section class="secao" id="em-construcao" hidden>
+      <div class="container">
+        <p class="aviso"><strong>Em construção.</strong> A Área dos Irmãos vai abrir com login individual de cada Irmão do quadro. Em breve.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    if (location.protocol !== "file:") {
+      document.querySelectorAll("main > .secao:not(#em-construcao)").forEach((s) => s.remove());
+      document.getElementById("em-construcao").hidden = false;
+    }
+  </script>
+
+  <footer class="rodape">
+    <div class="container">
+      <span>A∴R∴L∴S∴ Alvorada nº 130 · Or∴ de Florianópolis/SC</span>
+      <a href="../index.html">Site da Loja</a>
+    </div>
+  </footer>
+
+</body>
+</html>

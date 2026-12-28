@@ -1,0 +1,10 @@
+# Ficam FORA do GitHub: trazem dados da Loja (quadro com nomes e CIM, balaústres).
+# Só entram no site depois do login por irmão (fase 1, ver docs/site-alvorada.md
+# na pasta App-Balaustre-Portatil), e os dados vão para o servidor, nunca para cá.
+irmaos/balaustre/
+irmaos/balaustres/
+
+# Arquivos do Windows e do Office
+Thumbs.db
+desktop.ini
+~$*
