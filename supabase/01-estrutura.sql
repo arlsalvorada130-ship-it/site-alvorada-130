@@ -374,6 +374,14 @@ revoke all on
   public.cargos_irmao, public.areas, public.registro
   from anon;
 
+-- A chave interna do servidor (usada só pelas Edge Functions, como a de
+-- convite) também precisa da liberação. Ela nunca vai para o site.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on
+  public.irmaos, public.situacoes, public.cargos, public.gestoes,
+  public.cargos_irmao, public.areas, public.registro
+  to service_role;
+
 -- Quem não fez login não chama as funções.
 revoke execute on function public.meu_irmao_id(), public.sou_admin(), public.meus_cargos(),
   public.pode(text), public.meu_perfil() from anon, public;
