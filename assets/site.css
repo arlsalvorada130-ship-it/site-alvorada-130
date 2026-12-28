@@ -21,6 +21,9 @@
 
 * { box-sizing: border-box; }
 
+/* "hidden" sempre esconde, mesmo em elementos com display próprio (flex, grid). */
+[hidden] { display: none !important; }
+
 html { scroll-behavior: smooth; }
 
 body {
