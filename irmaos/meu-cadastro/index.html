@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Meu cadastro — Área dos Irmãos — Loja Alvorada nº 130</title>
+  <link rel="icon" href="../../assets/brasao-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body data-raiz="../../">
+
+  <header class="topo">
+    <div class="container">
+      <a class="marca" href="../../index.html">
+        <img src="../../assets/brasao-192.png" alt="">
+        <span>Alvorada nº 130</span>
+      </a>
+      <nav class="menu" aria-label="Navegação">
+        <a href="../index.html">← Área dos Irmãos</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="capa-irmaos">
+      <div class="container">
+        <h1>Meu cadastro</h1>
+        <p>Confira e complete os seus dados. Os campos com 🔒 só o Secretário corrige: se algum estiver errado, avise-o.</p>
+      </div>
+    </section>
+
+    <section class="secao secao-config">
+      <div class="container">
+        <div class="ficha-topo">
+          <div id="foto"></div>
+          <div>
+            <h2 id="nome" class="ficha-nome"></h2>
+            <p id="resumo" class="ajuda"></p>
+          </div>
+        </div>
+        <form id="ficha" class="ficha"></form>
+        <div class="barra-salvar">
+          <button type="button" class="botao" id="salvar">Salvar alterações</button>
+          <span class="ajuda" id="estado"></span>
+        </div>
+        <div id="familiares"></div>
+        <p class="ajuda nota-lgpd">Os seus dados ficam só na Área dos Irmãos. O quadro mostra a todos os Irmãos apenas o nome, o grau, o cargo, o celular e a foto; a ficha completa e os familiares, só a Secretaria, a Chancelaria e o Ven∴M∴.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <div class="container">
+      <span>A∴R∴L∴S∴ Alvorada nº 130 · Or∴ de Florianópolis/SC</span>
+      <a href="../index.html">Área dos Irmãos</a>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="../../assets/config.js"></script>
+  <script src="../../assets/irmaos.js"></script>
+  <script src="../../assets/ficha.js"></script>
+  <script>
+    (async function () {
+      const A = window.Alvorada;
+      const perfil = await A.exigirLogin();
+      if (!perfil) return;
+      if (!perfil.pode("meu_cadastro")) {
+        document.querySelector(".secao-config .container").innerHTML = '<p class="aviso">O seu acesso ao cadastro está bloqueado. Fale com o Secretário.</p>';
+        return;
+      }
+      const sb = A.cliente();
+      const [{ data: irmao, error }, { data: situacoes }] = await Promise.all([
+        sb.from("irmaos").select("*").eq("id", perfil.id).single(),
+        sb.from("situacoes").select("*").order("ordem")
+      ]);
+      if (error) { A.toast("Não carregou o cadastro: " + error.message, true); return; }
+
+      document.getElementById("nome").textContent = "Ir∴ " + irmao.nome;
+      document.getElementById("resumo").textContent =
+        [A.NOMES_GRAU[irmao.grau], irmao.mestre_instalado ? "Mestre Instalado" : "", irmao.cim ? "CIM " + irmao.cim : "", ...perfil.cargos]
+          .filter(Boolean).join(" · ");
+
+      const ficha = Ficha.montar(document.getElementById("ficha"), irmao, { modo: "proprio", situacoes, cargos: perfil.cargos });
+      const estado = document.getElementById("estado");
+      const marcar = () => {
+        const n = Object.keys(ficha.alteracoes()).length;
+        estado.textContent = n ? `${n} ${n === 1 ? "campo alterado" : "campos alterados"}, ainda não salvos.` : "";
+      };
+      document.getElementById("ficha").addEventListener("input", marcar);
+      document.getElementById("ficha").addEventListener("change", marcar);
+      window.addEventListener("beforeunload", (e) => { if (Object.keys(ficha.alteracoes()).length) e.preventDefault(); });
+
+      document.getElementById("salvar").addEventListener("click", async () => {
+        const mudou = ficha.alteracoes();
+        if (!Object.keys(mudou).length) return A.toast("Nada para salvar.");
+        const { error } = await sb.rpc("atualizar_meu_cadastro", { p_dados: mudou });
+        if (error) return A.toast("Não salvou: " + error.message, true);
+        ficha.limparAlteracoes(mudou);
+        marcar();
+        A.toast("Cadastro salvo.");
+      });
+
+      Ficha.montarFoto(document.getElementById("foto"), irmao, {
+        podeEditar: true,
+        toast: A.toast,
+        gravarCaminho: async (caminho) => (await sb.rpc("atualizar_meu_cadastro", { p_dados: { foto_path: caminho } })).error
+      });
+      Ficha.montarFamiliares(document.getElementById("familiares"), irmao.id, { podeEditar: true, toast: A.toast });
+    })();
+  </script>
+</body>
+</html>

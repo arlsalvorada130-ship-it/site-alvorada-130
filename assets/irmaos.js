@@ -100,5 +100,25 @@
     return perfil;
   }
 
-  window.Alvorada = { configurado, raiz, cliente: obterCliente, exigirLogin, sair, escapar, enderecoDeVolta, NOMES_GRAU };
+  // Aviso rápido no canto da tela ("Salvo.", erros).
+  let toastTimer = null;
+  function toast(texto, erro) {
+    let t = document.getElementById("toast");
+    if (!t) {
+      t = document.createElement("div");
+      t.id = "toast";
+      t.className = "toast";
+      t.setAttribute("role", "status");
+    }
+    // Com uma janela (dialog) aberta, o aviso vai para dentro dela; senão ficaria atrás do fundo escuro.
+    const pai = document.querySelector("dialog[open]") || document.body;
+    if (t.parentElement !== pai) pai.appendChild(t);
+    t.textContent = texto;
+    t.className = "toast" + (erro ? " erro" : "");
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, erro ? 7000 : 2200);
+  }
+
+  window.Alvorada = { configurado, raiz, cliente: obterCliente, exigirLogin, sair, escapar, enderecoDeVolta, NOMES_GRAU, toast };
 })();

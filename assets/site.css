@@ -447,6 +447,64 @@ input:focus, select:focus { outline: 2px solid var(--ouro); outline-offset: 1px;
   cursor: pointer;
 }
 
+/* ---------- Ficha do irmão ---------- */
+
+.ficha-topo { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
+.ficha-nome { font-family: var(--fonte-titulo); color: var(--noite); margin: 0; font-size: 1.4rem; }
+.ficha-topo .ajuda { margin-top: 4px; }
+
+.ficha-foto { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ficha-foto img, .ficha-foto .sem-foto { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
+.ficha-foto label { cursor: pointer; }
+
+.sem-foto {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--noite-2); color: var(--ouro);
+  font-family: var(--fonte-titulo); font-size: 1.6rem;
+}
+
+.ficha-bloco { border: 1px solid var(--linha); border-radius: var(--raio); background: var(--superficie); padding: 16px 20px 20px; margin: 0 0 16px; }
+.ficha-bloco legend { font-family: var(--fonte-titulo); color: var(--noite); font-weight: 700; padding: 0 6px; }
+.ficha-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 16px; }
+.ficha-campos label, .ficha-cargos { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; color: var(--suave); }
+.ficha-campos .largo { grid-column: span 2; }
+.ficha-campos input, .ficha-campos select { width: 100%; color: var(--tinta); font-weight: 400; font-size: 0.95rem; }
+.ficha-campos .travado input, .ficha-campos .travado select { background: #f6f4ee; color: var(--tinta); border-style: dashed; }
+.ficha-cargos p { margin: 0; color: var(--tinta); font-weight: 400; font-size: 0.95rem; }
+
+.barra-salvar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 14px; padding: 12px 0; margin-bottom: 16px; background: var(--papel); border-top: 1px solid var(--linha); z-index: 5; }
+
+.nota-lgpd { margin-top: 18px; max-width: 760px; }
+
+/* ---------- Quadro de membros ---------- */
+
+.filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; }
+.filtros input[type=search] { flex: 1 1 260px; max-width: 420px; }
+
+.quadro { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+
+.membro { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--superficie); box-shadow: var(--sombra); }
+.membro.clicavel { cursor: pointer; transition: border-color 0.15s ease, transform 0.15s ease; }
+.membro.clicavel:hover, .membro.clicavel:focus { border-color: var(--ouro); transform: translateY(-1px); outline: none; }
+.avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: 0 0 56px; }
+.avatar.sem-foto { font-size: 1.2rem; }
+.membro-dados { min-width: 0; }
+.membro h3 { margin: 0 0 2px; font-size: 1rem; color: var(--noite); }
+.membro p { margin: 0; font-size: 0.88rem; color: var(--suave); }
+.membro-grau { font-weight: 600; }
+.membro-cargo { color: var(--ouro-escuro) !important; }
+.membro .licenca { color: #9a6a00; }
+
+.dialogo-ficha { width: min(980px, 96vw); max-height: 92vh; border: 0; border-radius: var(--raio); padding: 22px 26px; background: var(--papel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+.dialogo-ficha::backdrop { background: rgba(16, 24, 32, 0.55); }
+.dialogo-topo { position: sticky; top: -22px; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -22px -26px 12px; padding: 16px 26px 12px; background: var(--papel); border-bottom: 1px solid var(--linha); }
+.dialogo-topo h2 { margin: 0; font-family: var(--fonte-titulo); color: var(--noite); font-size: 1.3rem; }
+
+@media (max-width: 560px) {
+  .ficha-campos .largo { grid-column: auto; }
+  .ficha-topo { flex-direction: column; align-items: flex-start; }
+}
+
 .toast {
   position: fixed;
   right: 20px;

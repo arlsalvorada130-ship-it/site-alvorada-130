@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Membros — Área dos Irmãos — Loja Alvorada nº 130</title>
+  <link rel="icon" href="../../assets/brasao-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body data-raiz="../../">
+
+  <header class="topo">
+    <div class="container">
+      <a class="marca" href="../../index.html">
+        <img src="../../assets/brasao-192.png" alt="">
+        <span>Alvorada nº 130</span>
+      </a>
+      <nav class="menu" aria-label="Navegação">
+        <a href="../index.html">← Área dos Irmãos</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="capa-irmaos">
+      <div class="container">
+        <h1>Membros</h1>
+        <p id="subtitulo">O quadro da Loja.</p>
+      </div>
+    </section>
+
+    <section class="secao secao-config">
+      <div class="container">
+        <div class="filtros">
+          <input type="search" id="busca" placeholder="Buscar por nome ou cargo" aria-label="Buscar">
+          <select id="filtroGrau" aria-label="Grau">
+            <option value="">Todos os graus</option>
+            <option value="AM">A∴M∴</option>
+            <option value="CM">C∴M∴</option>
+            <option value="MM">M∴M∴</option>
+          </select>
+          <span class="ajuda" id="contagem"></span>
+        </div>
+        <div class="quadro" id="quadro"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dialogoFicha" class="dialogo-ficha" aria-labelledby="fichaTitulo">
+    <div class="dialogo-topo">
+      <h2 id="fichaTitulo">Ficha</h2>
+      <button type="button" class="botao-pequeno" id="fecharFicha">Fechar</button>
+    </div>
+    <div class="ficha-topo">
+      <div id="fichaFoto"></div>
+      <p class="ajuda" id="fichaResumo"></p>
+    </div>
+    <form id="fichaForm" class="ficha"></form>
+    <div class="barra-salvar" id="barraSalvar" hidden>
+      <button type="button" class="botao" id="salvarFicha">Salvar alterações</button>
+      <span class="ajuda" id="estadoFicha"></span>
+    </div>
+    <div id="fichaFamiliares"></div>
+  </dialog>
+
+  <footer class="rodape">
+    <div class="container">
+      <span>A∴R∴L∴S∴ Alvorada nº 130 · Or∴ de Florianópolis/SC</span>
+      <a href="../index.html">Área dos Irmãos</a>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="../../assets/config.js"></script>
+  <script src="../../assets/irmaos.js"></script>
+  <script src="../../assets/ficha.js"></script>
+  <script>
+    (async function () {
+      const A = window.Alvorada;
+      const esc = A.escapar;
+      const perfil = await A.exigirLogin();
+      if (!perfil) return;
+      if (!perfil.pode("membros_quadro")) {
+        document.querySelector(".secao-config .container").innerHTML = '<p class="aviso">Você não tem acesso ao quadro de Membros.</p>';
+        return;
+      }
+      const sb = A.cliente();
+      const veFicha = perfil.pode("membros_fichas") || perfil.pode("membros_editar");
+      const edita = perfil.pode("membros_editar");
+      if (veFicha) document.getElementById("subtitulo").textContent = "O quadro da Loja. Clique num Irmão para abrir a ficha completa.";
+
+      let quadro = [], fotos = {}, situacoes = [];
+
+      const soDigitos = (t) => String(t || "").replace(/\D/g, "");
+      const whats = (cel) => { const d = soDigitos(cel); return d.length >= 10 ? "https://wa.me/55" + d : ""; };
+
+      async function carregar() {
+        const { data, error } = await sb.rpc("quadro_irmaos");
+        if (error) return A.toast("Não carregou o quadro: " + error.message, true);
+        quadro = data;
+        fotos = await Ficha.urlsDasFotos(quadro.map((i) => i.foto_path));
+        desenhar();
+      }
+
+      function desenhar() {
+        const termo = document.getElementById("busca").value.trim().toLowerCase()
+          .normalize("NFD").replace(/[̀-ͯ]/g, "");
+        const grau = document.getElementById("filtroGrau").value;
+        const lista = quadro.filter((i) => {
+          const texto = (i.nome + " " + (i.nome_tratamento || "") + " " + (i.cargos || "")).toLowerCase()
+            .normalize("NFD").replace(/[̀-ͯ]/g, "");
+          return (!termo || texto.includes(termo)) && (!grau || i.grau === grau);
+        });
+        document.getElementById("contagem").textContent = `${lista.length} de ${quadro.length} Irmãos`;
+        document.getElementById("quadro").innerHTML = lista.map((i) => {
+          const url = fotos[i.foto_path];
+          const zap = whats(i.celular);
+          return `
+            <article class="membro ${veFicha ? "clicavel" : ""}" data-id="${i.id}" ${veFicha ? 'tabindex="0" role="button"' : ""}>
+              ${url ? `<img class="avatar" src="${esc(url)}" alt="">` : `<div class="avatar sem-foto">${esc(i.nome[0])}</div>`}
+              <div class="membro-dados">
+                <h3>${esc(i.nome)}</h3>
+                <p class="membro-grau">${esc(A.NOMES_GRAU[i.grau] || "—")}${i.mestre_instalado ? " · M∴I∴" : ""}${i.situacao === "licenca" ? ' · <span class="licenca">licença</span>' : ""}</p>
+                ${i.cargos ? `<p class="membro-cargo">${esc(i.cargos)}</p>` : ""}
+                ${i.celular ? `<p class="membro-contato"><a href="tel:${esc(soDigitos(i.celular))}">${esc(i.celular)}</a>
+                  ${zap ? ` · <a href="${esc(zap)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</p>` : ""}
+              </div>
+            </article>`;
+        }).join("") || '<p class="ajuda">Nenhum Irmão encontrado.</p>';
+      }
+
+      document.getElementById("busca").addEventListener("input", desenhar);
+      document.getElementById("filtroGrau").addEventListener("change", desenhar);
+
+      // ---------- Ficha completa ----------
+
+      const dialogo = document.getElementById("dialogoFicha");
+      let fichaAtual = null;
+
+      async function abrirFicha(id) {
+        if (!situacoes.length) situacoes = (await sb.from("situacoes").select("*").order("ordem")).data || [];
+        const { data: irmao, error } = await sb.from("irmaos").select("*").eq("id", id).single();
+        if (error) return A.toast("Não abriu a ficha: " + error.message, true);
+        const doQuadro = quadro.find((i) => i.id === id);
+        const cargos = doQuadro?.cargos ? doQuadro.cargos.split(", ") : [];
+        document.getElementById("fichaTitulo").textContent = "Ir∴ " + irmao.nome;
+        document.getElementById("fichaResumo").textContent = [A.NOMES_GRAU[irmao.grau], irmao.mestre_instalado ? "Mestre Instalado" : "",
+          irmao.cim ? "CIM " + irmao.cim : "", ...cargos].filter(Boolean).join(" · ");
+        fichaAtual = { id, ficha: Ficha.montar(document.getElementById("fichaForm"), irmao, { modo: edita ? "editor" : "leitura", situacoes, cargos }) };
+        document.getElementById("barraSalvar").hidden = !edita;
+        document.getElementById("estadoFicha").textContent = "";
+        Ficha.montarFoto(document.getElementById("fichaFoto"), irmao, {
+          podeEditar: edita, toast: A.toast,
+          gravarCaminho: async (caminho) => (await sb.from("irmaos").update({ foto_path: caminho }).eq("id", id)).error
+        });
+        Ficha.montarFamiliares(document.getElementById("fichaFamiliares"), id, { podeEditar: edita, toast: A.toast });
+        dialogo.showModal();
+        dialogo.scrollTop = 0;
+      }
+
+      if (veFicha) {
+        const quadroEl = document.getElementById("quadro");
+        quadroEl.addEventListener("click", (e) => {
+          if (e.target.closest("a")) return; // telefone e WhatsApp abrem direto
+          const card = e.target.closest(".membro");
+          if (card) abrirFicha(card.dataset.id);
+        });
+        quadroEl.addEventListener("keydown", (e) => {
+          const card = e.target.closest(".membro");
+          if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirFicha(card.dataset.id); }
+        });
+      }
+
+      function fechar() {
+        if (fichaAtual && edita && Object.keys(fichaAtual.ficha.alteracoes()).length &&
+            !confirm("Há alterações não salvas nesta ficha. Fechar mesmo assim?")) return;
+        dialogo.close();
+        fichaAtual = null;
+        carregar();
+      }
+      document.getElementById("fecharFicha").addEventListener("click", fechar);
+      dialogo.addEventListener("cancel", (e) => { e.preventDefault(); fechar(); });
+
+      document.getElementById("fichaForm").addEventListener("input", () => {
+        if (!fichaAtual) return;
+        const n = Object.keys(fichaAtual.ficha.alteracoes()).length;
+        document.getElementById("estadoFicha").textContent = n ? `${n} ${n === 1 ? "campo alterado" : "campos alterados"}, ainda não salvos.` : "";
+      });
+      document.getElementById("salvarFicha").addEventListener("click", async () => {
+        const mudou = fichaAtual.ficha.alteracoes();
+        if (!Object.keys(mudou).length) return A.toast("Nada para salvar.");
+        if ("email" in mudou && !confirm("O e-mail principal é o do login. Trocar o e-mail desliga a conta atual: o Irmão precisará de um novo convite. Continuar?")) return;
+        const { data, error } = await sb.from("irmaos").update(mudou).eq("id", fichaAtual.id).select();
+        if (error) return A.toast("Não salvou: " + error.message, true);
+        if (!data.length) return A.toast("Não salvou: sem permissão para essa mudança.", true);
+        fichaAtual.ficha.limparAlteracoes(mudou);
+        document.getElementById("estadoFicha").textContent = "";
+        A.toast("Ficha salva.");
+      });
+
+      await carregar();
+    })();
+  </script>
+</body>
+</html>
