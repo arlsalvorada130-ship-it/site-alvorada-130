@@ -215,7 +215,7 @@
           </details>
           <div class="tabela-rolagem">
           <table class="tabela">
-            <thead><tr><th>Nome</th><th>CIM</th><th>Grau</th><th>Situação</th><th>E-mail</th><th>Acesso</th><th>Admin</th></tr></thead>
+            <thead><tr><th>Nome</th><th>CIM</th><th>Grau</th><th>Situação</th><th>E-mail</th><th>Acesso</th><th>Admin</th>${perfil.admin ? "<th></th>" : ""}</tr></thead>
             <tbody>${dados.irmaos.map((i) => `
               <tr data-id="${i.id}">
                 <td><input data-campo="nome" value="${esc(i.nome)}" aria-label="Nome"></td>
@@ -226,6 +226,7 @@
                 <td><input data-campo="email" type="email" value="${esc(i.email)}" placeholder="e-mail do convite" aria-label="E-mail"></td>
                 <td>${celulaAcesso(i)}</td>
                 <td class="centro"><input type="checkbox" data-campo="admin" ${i.admin ? "checked" : ""} aria-label="Administrador"></td>
+                ${perfil.admin ? `<td>${i.id === perfil.id ? "" : `<button type="button" class="botao-pequeno botao-perigo" data-excluir="${i.id}">Excluir</button>`}</td>` : ""}
               </tr>`).join("")}
             </tbody>
           </table>
@@ -256,6 +257,21 @@
         });
         el.querySelectorAll("[data-convidar]").forEach((b) =>
           b.addEventListener("click", () => convidar(b.dataset.convidar, b)));
+        el.querySelectorAll("[data-excluir]").forEach((b) => b.addEventListener("click", async () => {
+          const irmao = dados.irmaos.find((i) => i.id === b.dataset.excluir);
+          if (!irmao) return;
+          const ok = confirm(
+            `Excluir o Ir∴ ${irmao.nome} do quadro?\n\n` +
+            "Apaga o cadastro, os cargos dele e a conta de acesso. Não dá para desfazer.\n\n" +
+            "Se ele saiu da Loja, prefira mudar a Situação (quite placet ou irregular): o histórico fica guardado e o acesso é bloqueado."
+          );
+          if (!ok) return;
+          b.disabled = true;
+          const { error } = await sb.rpc("excluir_irmao", { p_irmao: irmao.id });
+          if (error) toast("Não excluiu: " + traduzir(error), true);
+          else toast(`Ir∴ ${irmao.nome} excluído do quadro.`);
+          await carregar();
+        }));
         el.querySelector("#formNovoIrmao").addEventListener("submit", async (e) => {
           e.preventDefault();
           const f = new FormData(e.target);

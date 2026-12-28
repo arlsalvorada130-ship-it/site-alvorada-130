@@ -433,6 +433,8 @@ input:focus, select:focus { outline: 2px solid var(--ouro); outline-offset: 1px;
 .acesso-ok { color: #2f7d46; }
 .acesso-espera { color: #9a6a00; }
 .acesso-nao { color: var(--suave); }
+.botao-perigo { color: #8a1c12; border-color: #f1c6c0; }
+.botao-perigo:hover { background: #fdecea; }
 .botao-pequeno:disabled { opacity: 0.6; cursor: wait; }
 
 .botao-pequeno {

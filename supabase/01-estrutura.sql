@@ -335,8 +335,9 @@ create policy irmaos_incluir on public.irmaos for insert to authenticated
 create policy irmaos_alterar on public.irmaos for update to authenticated
   using (pode('membros_editar') or pode('configuracoes'))
   with check (pode('membros_editar') or pode('configuracoes'));
+-- Excluir: só administradores, pela função excluir_irmao (05-excluir-irmao.sql).
 create policy irmaos_excluir on public.irmaos for delete to authenticated
-  using (pode('configuracoes'));
+  using (sou_admin());
 
 -- Listas de apoio: qualquer irmão logado lê; só Configurações muda.
 create policy situacoes_ver on public.situacoes for select to authenticated using (meu_irmao_id() is not null);
