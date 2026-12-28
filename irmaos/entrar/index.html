@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Entrar — Área dos Irmãos — Loja Alvorada nº 130</title>
+  <link rel="icon" href="../../assets/brasao-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body data-raiz="../../">
+
+  <header class="topo">
+    <div class="container">
+      <a class="marca" href="../../index.html">
+        <img src="../../assets/brasao-192.png" alt="">
+        <span>Alvorada nº 130</span>
+      </a>
+      <nav class="menu" aria-label="Navegação">
+        <a href="../../index.html">← Site da Loja</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="capa-irmaos">
+      <div class="container">
+        <h1>Área dos Irmãos</h1>
+        <p>Acesso individual dos Irmãos do quadro.</p>
+      </div>
+    </section>
+
+    <section class="secao">
+      <div class="container">
+        <div class="cartao formulario">
+
+          <form id="formEntrar" hidden>
+            <h3>Entrar</h3>
+            <label>E-mail
+              <input type="email" id="entrarEmail" autocomplete="username" required>
+            </label>
+            <label>Senha
+              <input type="password" id="entrarSenha" autocomplete="current-password" required>
+            </label>
+            <button type="submit" class="botao">Entrar</button>
+            <p class="ajuda"><a href="#" id="linkEsqueci">Esqueci minha senha</a></p>
+          </form>
+
+          <form id="formEsqueci" hidden>
+            <h3>Esqueci minha senha</h3>
+            <p>Digite o e-mail cadastrado. Você vai receber um link para criar uma senha nova.</p>
+            <label>E-mail
+              <input type="email" id="esqueciEmail" autocomplete="username" required>
+            </label>
+            <button type="submit" class="botao">Enviar o link</button>
+            <p class="ajuda"><a href="#" id="linkVoltar">Voltar para entrar</a></p>
+          </form>
+
+          <form id="formSenha" hidden>
+            <h3 id="tituloSenha">Crie a sua senha</h3>
+            <p>Use pelo menos 8 caracteres.</p>
+            <label>Senha nova
+              <input type="password" id="senhaNova" autocomplete="new-password" minlength="8" required>
+            </label>
+            <label>Repita a senha
+              <input type="password" id="senhaRepetir" autocomplete="new-password" minlength="8" required>
+            </label>
+            <button type="submit" class="botao">Salvar e entrar</button>
+          </form>
+
+          <p class="mensagem-form" id="mensagem" role="status" hidden></p>
+        </div>
+
+        <p class="nota">Não tem acesso? Os Irmãos do quadro recebem o convite por e-mail. Fale com o Secretário.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <div class="container">
+      <span>A∴R∴L∴S∴ Alvorada nº 130 · Or∴ de Florianópolis/SC</span>
+      <a href="../../index.html">Site da Loja</a>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="../../assets/config.js"></script>
+  <script src="../../assets/irmaos.js"></script>
+  <script>
+    (async function () {
+      const A = window.Alvorada;
+      const painel = A.raiz + "irmaos/index.html";
+      const forms = ["formEntrar", "formEsqueci", "formSenha"].map((id) => document.getElementById(id));
+      const msg = document.getElementById("mensagem");
+
+      function mostrar(id) {
+        forms.forEach((f) => { f.hidden = f.id !== id; });
+        msg.hidden = true;
+        document.getElementById(id).querySelector("input")?.focus();
+      }
+      function avisar(texto, tipo) {
+        msg.textContent = texto;
+        msg.className = "mensagem-form " + (tipo || "");
+        msg.hidden = false;
+      }
+      function traduzir(erro) {
+        const m = String(erro?.message || erro || "");
+        if (/invalid login credentials/i.test(m)) return "E-mail ou senha incorretos.";
+        if (/email not confirmed/i.test(m)) return "Este e-mail ainda não foi confirmado. Use o link do convite.";
+        if (/rate limit|too many/i.test(m)) return "Muitas tentativas. Espere alguns minutos e tente de novo.";
+        if (/same.*password|different from the old/i.test(m)) return "A senha nova precisa ser diferente da anterior.";
+        if (/password should be at least/i.test(m)) return "A senha precisa ter pelo menos 8 caracteres.";
+        return "Não foi possível: " + m;
+      }
+
+      if (!A.configurado) {
+        document.querySelector(".formulario").innerHTML =
+          "<h3>Em construção</h3><p>A Área dos Irmãos vai abrir com login individual de cada Irmão do quadro. Em breve.</p>";
+        return;
+      }
+
+      // O link do convite ou de "esqueci a senha" chega com type=invite ou type=recovery.
+      const tipoLink = new URLSearchParams(location.hash.slice(1)).get("type");
+      const erroLink = new URLSearchParams(location.hash.slice(1)).get("error_description");
+      const sb = A.cliente();
+
+      if (erroLink) {
+        mostrar("formEntrar");
+        avisar("O link expirou ou já foi usado. Peça um novo em \"Esqueci minha senha\".", "erro");
+        history.replaceState(null, "", location.pathname + location.search);
+        return ligarEventos();
+      }
+
+      const { data: { session } } = await sb.auth.getSession();
+      if (session && (tipoLink === "invite" || tipoLink === "recovery")) {
+        document.getElementById("tituloSenha").textContent = tipoLink === "invite" ? "Bem-vindo! Crie a sua senha" : "Crie uma senha nova";
+        mostrar("formSenha");
+      } else if (session) {
+        location.replace(A.enderecoDeVolta(painel));
+        return;
+      } else {
+        mostrar("formEntrar");
+      }
+      ligarEventos();
+
+      function ligarEventos() {
+        document.getElementById("linkEsqueci").addEventListener("click", (e) => {
+          e.preventDefault();
+          document.getElementById("esqueciEmail").value = document.getElementById("entrarEmail").value;
+          mostrar("formEsqueci");
+        });
+        document.getElementById("linkVoltar").addEventListener("click", (e) => { e.preventDefault(); mostrar("formEntrar"); });
+
+        document.getElementById("formEntrar").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          avisar("Entrando…");
+          const { error } = await sb.auth.signInWithPassword({
+            email: document.getElementById("entrarEmail").value.trim(),
+            password: document.getElementById("entrarSenha").value
+          });
+          if (error) return avisar(traduzir(error), "erro");
+          location.replace(A.enderecoDeVolta(painel));
+        });
+
+        document.getElementById("formEsqueci").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          avisar("Enviando…");
+          const { error } = await sb.auth.resetPasswordForEmail(document.getElementById("esqueciEmail").value.trim(), {
+            redirectTo: location.href.split("#")[0].split("?")[0]
+          });
+          if (error) return avisar(traduzir(error), "erro");
+          avisar("Se este e-mail estiver cadastrado, o link chega em alguns minutos. Confira também a caixa de spam.", "ok");
+        });
+
+        document.getElementById("formSenha").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const senha = document.getElementById("senhaNova").value;
+          if (senha !== document.getElementById("senhaRepetir").value) return avisar("As duas senhas não são iguais.", "erro");
+          avisar("Salvando…");
+          const { error } = await sb.auth.updateUser({ password: senha });
+          if (error) return avisar(traduzir(error), "erro");
+          location.replace(painel);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

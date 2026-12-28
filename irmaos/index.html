@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body>
+<body data-raiz="../">
 
   <header class="topo">
     <div class="container">
@@ -30,58 +30,64 @@
     <section class="capa-irmaos">
       <div class="container">
         <h1>Área dos Irmãos</h1>
-        <p>Ferramentas e documentos de uso interno da Loja.</p>
+        <p id="saudacao">Carregando…</p>
       </div>
     </section>
 
     <section class="secao">
       <div class="container">
-        <div class="ferramentas">
-          <a class="ferramenta" href="balaustre/index.html">
+        <!-- data-areas: o cartão aparece se o irmão puder abrir pelo menos uma delas.
+             data-local: por enquanto só funciona no computador da Secretaria. -->
+        <div class="ferramentas" id="ferramentas" hidden>
+          <a class="ferramenta" href="balaustre/index.html" data-areas="balaustre" data-local>
             <span class="selo selo-ativo">Disponível</span>
             <h3>Balaústre</h3>
             <p>Lavrar o balaústre da sessão: presença, leitura, expediente, ordem do dia, palavra e Word com o timbre da Loja.</p>
           </a>
-          <a class="ferramenta" href="balaustres/index.html">
+          <a class="ferramenta" href="balaustres/index.html" data-areas="arquivo_am arquivo_cm arquivo_mm" data-local>
             <span class="selo selo-ativo">Disponível</span>
             <h3>Arquivo de Balaústres</h3>
             <p>Todos os balaústres lavrados, por grau, número e data da sessão.</p>
           </a>
-          <div class="ferramenta em-breve">
+          <div class="ferramenta em-breve" data-areas="meu_cadastro">
+            <span class="selo selo-breve">Em breve</span>
+            <h3>Meu cadastro</h3>
+            <p>Os seus dados no quadro da Loja e a sua frequência.</p>
+          </div>
+          <div class="ferramenta em-breve" data-areas="membros_quadro">
+            <span class="selo selo-breve">Em breve</span>
+            <h3>Membros</h3>
+            <p>O quadro da Loja, com a ficha de cada Irmão.</p>
+          </div>
+          <div class="ferramenta em-breve" data-areas="visitantes">
+            <span class="selo selo-breve">Em breve</span>
+            <h3>Visitantes</h3>
+            <p>Visitantes, frequência e quem já pode pedir filiação.</p>
+          </div>
+          <div class="ferramenta em-breve" data-areas="agenda">
             <span class="selo selo-breve">Em breve</span>
             <h3>Agenda da Loja</h3>
             <p>Sessões, cerimônias e eventos da administração.</p>
           </div>
-          <div class="ferramenta em-breve">
+          <div class="ferramenta em-breve" data-areas="documentos">
             <span class="selo selo-breve">Em breve</span>
             <h3>Documentos</h3>
-            <p>Manuais, modelos e documentos da GLSC usados pela Secretaria.</p>
+            <p>Regimento Interno, Estatuto, Carta de Princípios, Regras de Ágape e manuais da GLSC.</p>
           </div>
-          <div class="ferramenta em-breve">
+          <div class="ferramenta em-breve" data-areas="avisos_ler">
             <span class="selo selo-breve">Em breve</span>
             <h3>Avisos</h3>
             <p>Comunicados da Administração aos Irmãos do quadro.</p>
           </div>
+          <a class="ferramenta" href="configuracoes/index.html" data-areas="configuracoes">
+            <span class="selo selo-ativo">Disponível</span>
+            <h3>Configurações</h3>
+            <p>Quem pode abrir cada área, situações, administradores, gestões e cargos.</p>
+          </a>
         </div>
-
-        <p class="aviso"><strong>Versão local.</strong> Por enquanto esta área abre sem senha. Antes de colocar o site no ar, ela precisa ser protegida no servidor, porque o app do balaústre traz o quadro da Loja (nomes e CIM).</p>
-      </div>
-    </section>
-
-    <!-- Na internet (fora deste computador) a área ainda não tem login: mostra só o aviso. -->
-    <section class="secao" id="em-construcao" hidden>
-      <div class="container">
-        <p class="aviso"><strong>Em construção.</strong> A Área dos Irmãos vai abrir com login individual de cada Irmão do quadro. Em breve.</p>
       </div>
     </section>
   </main>
-
-  <script>
-    if (location.protocol !== "file:") {
-      document.querySelectorAll("main > .secao:not(#em-construcao)").forEach((s) => s.remove());
-      document.getElementById("em-construcao").hidden = false;
-    }
-  </script>
 
   <footer class="rodape">
     <div class="container">
@@ -90,5 +96,45 @@
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="../assets/config.js"></script>
+  <script src="../assets/irmaos.js"></script>
+  <script>
+    (async function () {
+      const A = window.Alvorada;
+      // Neste computador, enquanto o banco não estiver ligado: tudo aberto, como antes.
+      if (!A.configurado && location.protocol === "file:") {
+        document.getElementById("saudacao").textContent = "Versão local, sem login (o banco ainda não está ligado).";
+        document.getElementById("ferramentas").hidden = false;
+        return;
+      }
+      const perfil = await A.exigirLogin();
+      if (!perfil) return;
+
+      const partes = [A.NOMES_GRAU[perfil.grau], ...perfil.cargos].filter(Boolean);
+      document.getElementById("saudacao").textContent =
+        "Ir∴ " + perfil.nome + (partes.length ? " · " + partes.join(" · ") : "");
+
+      const local = location.protocol === "file:";
+      document.querySelectorAll("#ferramentas [data-areas]").forEach((cartao) => {
+        const permitido = cartao.dataset.areas.split(" ").some((a) => perfil.pode(a));
+        if (!permitido) return cartao.remove();
+        // O app e o arquivo ainda não estão no site (os dados vão para o servidor na fase 3).
+        if (cartao.hasAttribute("data-local") && !local) {
+          const div = document.createElement("div");
+          div.className = "ferramenta em-breve";
+          div.innerHTML = cartao.innerHTML;
+          div.querySelector(".selo").className = "selo selo-breve";
+          div.querySelector(".selo").textContent = "Em breve no site";
+          cartao.replaceWith(div);
+        }
+      });
+      const grade = document.getElementById("ferramentas");
+      grade.hidden = false;
+      if (!grade.children.length) {
+        grade.outerHTML = '<p class="aviso">Ainda não há nenhuma área liberada para você. Fale com o Secretário.</p>';
+      }
+    })();
+  </script>
 </body>
 </html>

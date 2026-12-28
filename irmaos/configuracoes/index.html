@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Configurações — Área dos Irmãos — Loja Alvorada nº 130</title>
+  <link rel="icon" href="../../assets/brasao-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body data-raiz="../../">
+
+  <header class="topo">
+    <div class="container">
+      <a class="marca" href="../../index.html">
+        <img src="../../assets/brasao-192.png" alt="">
+        <span>Alvorada nº 130</span>
+      </a>
+      <nav class="menu" aria-label="Navegação">
+        <a href="../index.html">← Área dos Irmãos</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="capa-irmaos">
+      <div class="container">
+        <h1>Configurações</h1>
+        <p>Cada mudança é gravada na hora e fica no registro.</p>
+      </div>
+    </section>
+
+    <section class="secao secao-config">
+      <div class="container">
+        <nav class="abas" id="abas" role="tablist" hidden>
+          <button type="button" data-aba="irmaos" class="ativa">Irmãos e contas</button>
+          <button type="button" data-aba="acesso">Acesso</button>
+          <button type="button" data-aba="situacoes">Situações</button>
+          <button type="button" data-aba="gestoes">Gestões e cargos</button>
+          <button type="button" data-aba="registro">Registro</button>
+        </nav>
+
+        <div class="painel-aba" id="aba-irmaos"></div>
+        <div class="painel-aba" id="aba-acesso" hidden></div>
+        <div class="painel-aba" id="aba-situacoes" hidden></div>
+        <div class="painel-aba" id="aba-gestoes" hidden></div>
+        <div class="painel-aba" id="aba-registro" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <footer class="rodape">
+    <div class="container">
+      <span>A∴R∴L∴S∴ Alvorada nº 130 · Or∴ de Florianópolis/SC</span>
+      <a href="../index.html">Área dos Irmãos</a>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="../../assets/config.js"></script>
+  <script src="../../assets/irmaos.js"></script>
+  <script>
+    (async function () {
+      const A = window.Alvorada;
+      const esc = A.escapar;
+      const perfil = await A.exigirLogin();
+      if (!perfil) return;
+      if (!perfil.pode("configuracoes")) {
+        document.querySelector(".secao-config .container").innerHTML =
+          '<p class="aviso">Você não tem acesso às Configurações. Elas ficam com quem a Loja definir (de início, Ven∴M∴, Secretário e administradores).</p>';
+        return;
+      }
+      const sb = A.cliente();
+      const dados = {};
+
+      // ---------- Utilidades ----------
+
+      let toastTimer = null;
+      function toast(texto, erro) {
+        const t = document.getElementById("toast");
+        t.textContent = texto;
+        t.className = "toast" + (erro ? " erro" : "");
+        t.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { t.hidden = true; }, erro ? 7000 : 2200);
+      }
+      function traduzir(error) {
+        const m = error.message || String(error);
+        if (/duplicate key.*cim/i.test(m)) return "Já existe um Irmão com esse CIM.";
+        if (/duplicate key.*email/i.test(m)) return "Esse e-mail já está no cadastro de outro Irmão.";
+        if (/duplicate key.*cargos_pkey/i.test(m)) return "Já existe um cargo com esse nome.";
+        return m;
+      }
+      // Grava e confere se o servidor aceitou (RLS recusa sem erro: 0 linhas).
+      async function gravar(consulta, { recarregar = true } = {}) {
+        const { data, error } = await consulta.select();
+        if (error) { toast("Não salvou: " + traduzir(error), true); await carregar(); return false; }
+        if (!data || !data.length) { toast("Não salvou: sem permissão para essa mudança.", true); await carregar(); return false; }
+        toast("Salvo.");
+        if (recarregar) await carregar();
+        return true;
+      }
+      const NOMES_GRAU = A.NOMES_GRAU;
+      const opcoesGrau = (atual, vazio) =>
+        (vazio ? `<option value="">—</option>` : "") +
+        Object.entries(NOMES_GRAU).map(([k, v]) => `<option value="${k}" ${k === atual ? "selected" : ""}>${v}</option>`).join("");
+      const agora = new Date();
+      const hoje = new Date(agora - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10); // data local, não UTC
+      const emVigor = (g) => g.inicio <= hoje && (!g.fim || g.fim >= hoje);
+
+      async function carregar() {
+        const [areas, situacoes, cargos, gestoes, cargosIrmao, irmaos, registro] = await Promise.all([
+          sb.from("areas").select("*").order("ordem"),
+          sb.from("situacoes").select("*").order("ordem"),
+          sb.from("cargos").select("*").order("ordem"),
+          sb.from("gestoes").select("*").order("inicio", { ascending: false }),
+          sb.from("cargos_irmao").select("*"),
+          sb.from("irmaos").select("*").order("nome"),
+          sb.from("registro").select("*").order("quando", { ascending: false }).limit(60)
+        ]);
+        const erro = [areas, situacoes, cargos, gestoes, cargosIrmao, irmaos, registro].find((r) => r.error);
+        if (erro) { toast("Não carregou: " + erro.error.message, true); return; }
+        Object.assign(dados, {
+          areas: areas.data, situacoes: situacoes.data, cargos: cargos.data, gestoes: gestoes.data,
+          cargosIrmao: cargosIrmao.data, irmaos: irmaos.data, registro: registro.data
+        });
+        renderIrmaos(); renderAcesso(); renderSituacoes(); renderGestoes(); renderRegistro();
+      }
+
+      // ---------- Abas ----------
+
+      const abas = document.getElementById("abas");
+      abas.hidden = false;
+      abas.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-aba]");
+        if (!b) return;
+        abas.querySelectorAll("button").forEach((x) => x.classList.toggle("ativa", x === b));
+        document.querySelectorAll(".painel-aba").forEach((p) => { p.hidden = p.id !== "aba-" + b.dataset.aba; });
+      });
+
+      // ---------- Irmãos e contas ----------
+
+      function renderIrmaos() {
+        const el = document.getElementById("aba-irmaos");
+        const ligadas = dados.irmaos.filter((i) => i.user_id).length;
+        el.innerHTML = `
+          <p class="explica">O <strong>e-mail</strong> liga o Irmão à conta dele: quando ele aceita o convite com esse e-mail, entra como esse Irmão.
+          <strong>Administradores</strong> entram em tudo, sem depender de cargo. ${ligadas} de ${dados.irmaos.length} Irmãos já têm conta.</p>
+          <details class="como-convidar"><summary>Como convidar um Irmão</summary>
+            <ol>
+              <li>Grave o e-mail dele aqui.</li>
+              <li>No Supabase: <em>Authentication → Users → Add user → Send invitation</em>, com o mesmo e-mail.</li>
+              <li>Ele recebe o e-mail, clica no link e cria a senha. A coluna "Conta" passa para "Ligada".</li>
+            </ol>
+          </details>
+          <div class="tabela-rolagem">
+          <table class="tabela">
+            <thead><tr><th>Nome</th><th>CIM</th><th>Grau</th><th>Situação</th><th>E-mail</th><th>Conta</th><th>Admin</th></tr></thead>
+            <tbody>${dados.irmaos.map((i) => `
+              <tr data-id="${i.id}">
+                <td><input data-campo="nome" value="${esc(i.nome)}" aria-label="Nome"></td>
+                <td><input data-campo="cim" value="${esc(i.cim)}" class="curto" inputmode="numeric" aria-label="CIM"></td>
+                <td><select data-campo="grau" aria-label="Grau">${opcoesGrau(i.grau, true)}</select></td>
+                <td><select data-campo="situacao" aria-label="Situação">${dados.situacoes.map((s) =>
+                  `<option value="${s.codigo}" ${s.codigo === i.situacao ? "selected" : ""}>${esc(s.nome)}</option>`).join("")}</select></td>
+                <td><input data-campo="email" type="email" value="${esc(i.email)}" placeholder="e-mail do convite" aria-label="E-mail"></td>
+                <td>${i.user_id ? '<span class="selo selo-ativo">Ligada</span>' : '<span class="selo selo-breve">—</span>'}</td>
+                <td class="centro"><input type="checkbox" data-campo="admin" ${i.admin ? "checked" : ""} aria-label="Administrador"></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+          </div>
+          <form class="linha-form" id="formNovoIrmao">
+            <strong>Novo Irmão:</strong>
+            <input name="nome" placeholder="Nome completo" required>
+            <input name="cim" placeholder="CIM" class="curto" inputmode="numeric">
+            <select name="grau">${opcoesGrau("AM")}</select>
+            <button type="submit" class="botao">Adicionar</button>
+          </form>`;
+
+        el.querySelectorAll("tr[data-id] [data-campo]").forEach((campo) => {
+          campo.addEventListener("change", async () => {
+            const id = campo.closest("tr").dataset.id;
+            const nome = dados.irmaos.find((i) => i.id === id)?.nome || "";
+            let valor = campo.type === "checkbox" ? campo.checked : campo.value.trim();
+            if (campo.dataset.campo === "admin") {
+              const texto = valor
+                ? `Dar o papel de administrador ao Ir∴ ${nome}? Ele passa a entrar em tudo, inclusive aqui.`
+                : `Tirar o papel de administrador do Ir∴ ${nome}?`;
+              if (!confirm(texto)) { campo.checked = !valor; return; }
+            }
+            if (campo.dataset.campo === "nome" && !valor) { toast("O nome não pode ficar em branco.", true); return carregar(); }
+            if (valor === "" && campo.dataset.campo !== "nome") valor = null;
+            await gravar(sb.from("irmaos").update({ [campo.dataset.campo]: valor }).eq("id", id));
+          });
+        });
+        el.querySelector("#formNovoIrmao").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.target);
+          await gravar(sb.from("irmaos").insert({ nome: f.get("nome").trim(), cim: f.get("cim").trim() || null, grau: f.get("grau") }));
+        });
+      }
+
+      // ---------- Acesso ----------
+
+      function seletorCargos(selecionados, nomeGrupo) {
+        const resumo = selecionados.length
+          ? dados.cargos.filter((c) => selecionados.includes(c.codigo)).map((c) => esc(c.nome)).join(", ")
+          : "Qualquer cargo";
+        return `<details class="seletor"><summary>${resumo}</summary><div class="opcoes">
+          ${dados.cargos.map((c) => `<label><input type="checkbox" name="${nomeGrupo}" value="${c.codigo}" ${selecionados.includes(c.codigo) ? "checked" : ""}> ${esc(c.nome)}</label>`).join("")}
+          <p class="ajuda">Nenhum marcado = qualquer cargo (basta o grau).</p>
+        </div></details>`;
+      }
+
+      function renderAcesso() {
+        const el = document.getElementById("aba-acesso");
+        const grupos = [...new Set(dados.areas.map((a) => a.grupo))];
+        el.innerHTML = `
+          <p class="explica">O Irmão abre a área se tiver <strong>o grau mínimo</strong> e, quando a regra pede, <strong>um dos cargos</strong> na gestão em vigor.
+          Um grau maior vê o que é dos menores. A situação do Irmão (aba Situações) pode bloquear áreas. Administradores entram em tudo.</p>
+          ${grupos.map((g) => `
+            <h3 class="grupo">${esc(g)}</h3>
+            <div class="tabela-rolagem"><table class="tabela">
+              <thead><tr><th>Área</th><th>Grau mínimo</th><th>Cargos</th></tr></thead>
+              <tbody>${dados.areas.filter((a) => a.grupo === g).map((a) => `
+                <tr data-area="${a.codigo}">
+                  <td>${esc(a.nome)}</td>
+                  <td><select data-campo="grau_minimo" aria-label="Grau mínimo">${opcoesGrau(a.grau_minimo)}</select></td>
+                  <td>${seletorCargos(a.cargos, "cargos-" + a.codigo)}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>`).join("")}`;
+
+        el.querySelectorAll("tr[data-area]").forEach((tr) => {
+          const codigo = tr.dataset.area;
+          tr.querySelector("select").addEventListener("change", (e) =>
+            gravar(sb.from("areas").update({ grau_minimo: e.target.value }).eq("codigo", codigo)));
+          tr.querySelectorAll('input[type="checkbox"]').forEach((cb) => cb.addEventListener("change", () => {
+            const marcados = [...tr.querySelectorAll('input[type="checkbox"]:checked')].map((x) => x.value);
+            if (codigo === "configuracoes" && !marcados.length && !confirm("Sem cargos marcados, TODOS os Irmãos do grau escolhido entram nas Configurações. Continuar?")) {
+              cb.checked = true; return;
+            }
+            gravar(sb.from("areas").update({ cargos: marcados }).eq("codigo", codigo));
+          }));
+        });
+      }
+
+      // ---------- Situações ----------
+
+      function renderSituacoes() {
+        const el = document.getElementById("aba-situacoes");
+        el.innerHTML = `
+          <p class="explica">O que cada situação tira do Irmão. Administradores nunca perdem o acesso.</p>
+          <div class="colunas">${dados.situacoes.map((s) => `
+            <div class="cartao" data-situacao="${s.codigo}">
+              <h3>${esc(s.nome)}</h3>
+              <label class="linha"><input type="checkbox" data-campo="bloqueia_tudo" ${s.bloqueia_tudo ? "checked" : ""}> Bloqueia todo o acesso</label>
+              <div class="opcoes ${s.bloqueia_tudo ? "desligado" : ""}">
+                <p class="ajuda">Ou bloqueia só estas áreas:</p>
+                ${dados.areas.map((a) => `<label><input type="checkbox" value="${a.codigo}" ${s.areas_bloqueadas.includes(a.codigo) ? "checked" : ""} ${s.bloqueia_tudo ? "disabled" : ""}> ${esc(a.nome)}</label>`).join("")}
+              </div>
+            </div>`).join("")}
+          </div>`;
+        el.querySelectorAll("[data-situacao]").forEach((card) => {
+          const codigo = card.dataset.situacao;
+          card.querySelector('[data-campo="bloqueia_tudo"]').addEventListener("change", (e) =>
+            gravar(sb.from("situacoes").update({ bloqueia_tudo: e.target.checked }).eq("codigo", codigo)));
+          card.querySelectorAll(".opcoes input").forEach((cb) => cb.addEventListener("change", () => {
+            const marcadas = [...card.querySelectorAll(".opcoes input:checked")].map((x) => x.value);
+            gravar(sb.from("situacoes").update({ areas_bloqueadas: marcadas }).eq("codigo", codigo));
+          }));
+        });
+      }
+
+      // ---------- Gestões e cargos ----------
+
+      let gestaoAberta = null;
+
+      function renderGestoes() {
+        const el = document.getElementById("aba-gestoes");
+        if (!gestaoAberta || !dados.gestoes.some((g) => g.id === gestaoAberta)) {
+          gestaoAberta = (dados.gestoes.find(emVigor) || dados.gestoes[0])?.id || null;
+        }
+        const g = dados.gestoes.find((x) => x.id === gestaoAberta);
+        const ocupante = (cargo) => dados.cargosIrmao.find((ci) => ci.gestao_id === gestaoAberta && ci.cargo === cargo)?.irmao_id || "";
+
+        el.innerHTML = `
+          <p class="explica">Os cargos valem para o acesso só enquanto a gestão está <strong>em vigor</strong> (entre o início e o fim).
+          Quando a administração troca, crie a gestão nova com as datas e distribua os cargos: os acessos trocam sozinhos.</p>
+          <div class="tabela-rolagem"><table class="tabela">
+            <thead><tr><th>Gestão</th><th>Início</th><th>Fim</th><th></th><th></th></tr></thead>
+            <tbody>${dados.gestoes.map((x) => `
+              <tr data-gestao="${x.id}" class="${x.id === gestaoAberta ? "selecionada" : ""}">
+                <td><input data-campo="nome" value="${esc(x.nome)}" aria-label="Nome da gestão"></td>
+                <td><input data-campo="inicio" type="date" value="${x.inicio}" aria-label="Início"></td>
+                <td><input data-campo="fim" type="date" value="${x.fim || ""}" aria-label="Fim"></td>
+                <td>${emVigor(x) ? '<span class="selo selo-ativo">Em vigor</span>' : ""}</td>
+                <td><button type="button" class="botao-pequeno" data-abrir>${x.id === gestaoAberta ? "Aberta" : "Ver cargos"}</button></td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>
+          <form class="linha-form" id="formNovaGestao">
+            <strong>Nova gestão:</strong>
+            <input name="nome" placeholder="Ex.: Gestão 2027–2028" required>
+            <label>Início <input name="inicio" type="date" required></label>
+            <label>Fim <input name="fim" type="date"></label>
+            <button type="submit" class="botao">Criar</button>
+          </form>
+
+          ${g ? `
+          <h3 class="grupo">Cargos — ${esc(g.nome)}</h3>
+          <div class="grade-cargos">${dados.cargos.map((c) => `
+            <label>${esc(c.nome)}
+              <select data-cargo="${c.codigo}">
+                <option value="">— ninguém —</option>
+                ${dados.irmaos.map((i) => `<option value="${i.id}" ${i.id === ocupante(c.codigo) ? "selected" : ""}>${esc(i.nome)}</option>`).join("")}
+              </select>
+            </label>`).join("")}
+          </div>` : '<p class="aviso">Crie a primeira gestão para distribuir os cargos.</p>'}
+
+          <form class="linha-form" id="formNovoCargo">
+            <strong>Novo cargo:</strong>
+            <input name="nome" placeholder="Ex.: Secr∴ Adj∴" required>
+            <button type="submit" class="botao">Adicionar à lista</button>
+          </form>`;
+
+        el.querySelectorAll("tr[data-gestao]").forEach((tr) => {
+          const id = tr.dataset.gestao;
+          tr.querySelector("[data-abrir]").addEventListener("click", () => { gestaoAberta = id; renderGestoes(); });
+          tr.querySelectorAll("[data-campo]").forEach((campo) => campo.addEventListener("change", () => {
+            const valor = campo.value.trim() || null;
+            if (campo.dataset.campo !== "fim" && !valor) { toast("Nome e início não podem ficar em branco.", true); return carregar(); }
+            gravar(sb.from("gestoes").update({ [campo.dataset.campo]: valor }).eq("id", id));
+          }));
+        });
+        el.querySelector("#formNovaGestao").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.target);
+          const { data, error } = await sb.from("gestoes").insert({ nome: f.get("nome").trim(), inicio: f.get("inicio"), fim: f.get("fim") || null }).select();
+          if (error || !data?.length) return toast("Não salvou: " + (error ? traduzir(error) : "sem permissão."), true);
+          gestaoAberta = data[0].id;
+          toast("Gestão criada.");
+          carregar();
+        });
+        el.querySelectorAll("select[data-cargo]").forEach((sel) => sel.addEventListener("change", async () => {
+          const cargo = sel.dataset.cargo;
+          const { error } = await sb.from("cargos_irmao").delete().eq("gestao_id", gestaoAberta).eq("cargo", cargo);
+          if (error) return toast("Não salvou: " + traduzir(error), true);
+          if (!sel.value) { toast("Salvo."); return carregar(); }
+          gravar(sb.from("cargos_irmao").insert({ gestao_id: gestaoAberta, cargo, irmao_id: sel.value }));
+        }));
+        el.querySelector("#formNovoCargo").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const nome = new FormData(e.target).get("nome").trim();
+          const codigo = nome.normalize("NFD").replace(/[^\w]+/g, "_").replace(/^_|_$/g, "").toLowerCase() || "cargo";
+          const ordem = Math.max(0, ...dados.cargos.map((c) => c.ordem)) + 1;
+          gravar(sb.from("cargos").insert({ codigo, nome, ordem }));
+        });
+      }
+
+      // ---------- Registro ----------
+
+      const NOMES_TABELA = { irmaos: "Irmão", cargos_irmao: "Cargo", gestoes: "Gestão", areas: "Acesso", situacoes: "Situação" };
+      const NOMES_ACAO = { INSERT: "incluiu", UPDATE: "alterou", DELETE: "excluiu" };
+
+      function resumoMudanca(r) {
+        const alvo = r.depois || r.antes || {};
+        const nomeIrmao = (id) => dados.irmaos.find((i) => i.id === id)?.nome || "?";
+        const nomeCargo = (c) => dados.cargos.find((x) => x.codigo === c)?.nome || c;
+        let quem = alvo.nome || "";
+        if (r.tabela === "cargos_irmao") quem = nomeCargo(alvo.cargo) + ": " + nomeIrmao(alvo.irmao_id);
+        if (r.tabela === "situacoes" || r.tabela === "areas") quem = alvo.nome || alvo.codigo;
+        if (r.acao !== "UPDATE") return quem;
+        const ignorar = ["atualizado_em", "user_id"];
+        const campos = Object.keys(r.depois || {}).filter((k) => !ignorar.includes(k) && JSON.stringify(r.antes[k]) !== JSON.stringify(r.depois[k]));
+        return quem + (campos.length ? " (" + campos.join(", ") + ")" : "");
+      }
+
+      function renderRegistro() {
+        const el = document.getElementById("aba-registro");
+        el.innerHTML = `
+          <p class="explica">As últimas 60 mudanças.</p>
+          <div class="tabela-rolagem"><table class="tabela">
+            <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr></thead>
+            <tbody>${dados.registro.map((r) => `
+              <tr>
+                <td>${new Date(r.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td>
+                <td>${esc(r.quem_nome || "Sistema")}</td>
+                <td>${esc((NOMES_ACAO[r.acao] || r.acao) + " " + (NOMES_TABELA[r.tabela] || r.tabela) + " — " + resumoMudanca(r))}</td>
+              </tr>`).join("") || '<tr><td colspan="3">Nenhuma mudança ainda.</td></tr>'}
+            </tbody>
+          </table></div>`;
+      }
+
+      await carregar();
+    })();
+  </script>
+</body>
+</html>
