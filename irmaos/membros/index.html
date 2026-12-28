@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="area-irmaos">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -26,7 +26,7 @@
   </header>
 
   <main>
-    <section class="capa-irmaos">
+    <section class="capa-irmaos capa-compacta">
       <div class="container">
         <h1>Membros</h1>
         <p id="subtitulo">O quadro da Loja.</p>
@@ -35,36 +35,41 @@
 
     <section class="secao secao-config">
       <div class="container">
+        <div class="resumo-quadro" id="resumo"></div>
         <div class="filtros">
           <input type="search" id="busca" placeholder="Buscar por nome ou cargo" aria-label="Buscar">
-          <select id="filtroGrau" aria-label="Grau">
-            <option value="">Todos os graus</option>
-            <option value="AM">A∴M∴</option>
-            <option value="CM">C∴M∴</option>
-            <option value="MM">M∴M∴</option>
-          </select>
+          <div class="segmentos" id="filtroGrau" role="group" aria-label="Grau">
+            <button type="button" data-grau="" class="ativo">Todos</button>
+            <button type="button" data-grau="AM">A∴M∴</button>
+            <button type="button" data-grau="CM">C∴M∴</button>
+            <button type="button" data-grau="MM">M∴M∴</button>
+          </div>
           <span class="ajuda" id="contagem"></span>
         </div>
-        <div class="quadro" id="quadro"></div>
+        <div class="tabela-rolagem">
+          <table class="tabela lista-membros" id="lista">
+            <thead><tr id="cabecalhoLista"></tr></thead>
+            <tbody id="corpoLista"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
 
-  <dialog id="dialogoFicha" class="dialogo-ficha" aria-labelledby="fichaTitulo">
+  <dialog id="dialogoFicha" class="dialogo-ficha" aria-label="Ficha do Irmão">
     <div class="dialogo-topo">
-      <h2 id="fichaTitulo">Ficha</h2>
-      <button type="button" class="botao-pequeno" id="fecharFicha">Fechar</button>
+      <span class="dialogo-rotulo">Ficha do Irmão</span>
+      <button type="button" class="botao-pequeno" id="fecharFicha">Fechar ✕</button>
     </div>
-    <div class="ficha-topo">
-      <div id="fichaFoto"></div>
-      <p class="ajuda" id="fichaResumo"></p>
+    <div id="fichaCabecalho"></div>
+    <div id="fichaAbas"></div>
+    <div id="fichaPainelDados" hidden>
+      <form id="fichaForm" class="ficha" onsubmit="return false"></form>
+      <div class="barra-salvar" id="barraSalvar" hidden>
+        <button type="button" class="botao" id="salvarFicha">Salvar alterações</button>
+        <span class="estado-salvar" id="estadoFicha"></span>
+      </div>
     </div>
-    <form id="fichaForm" class="ficha"></form>
-    <div class="barra-salvar" id="barraSalvar" hidden>
-      <button type="button" class="botao" id="salvarFicha">Salvar alterações</button>
-      <span class="ajuda" id="estadoFicha"></span>
-    </div>
-    <div id="fichaFamiliares"></div>
   </dialog>
 
   <footer class="rodape">
@@ -91,55 +96,118 @@
       const sb = A.cliente();
       const veFicha = perfil.pode("membros_fichas") || perfil.pode("membros_editar");
       const edita = perfil.pode("membros_editar");
-      if (veFicha) document.getElementById("subtitulo").textContent = "O quadro da Loja. Clique num Irmão para abrir a ficha completa.";
+      if (veFicha) document.getElementById("subtitulo").textContent = "O quadro da Loja. Clique num Irmão para abrir a ficha completa, o histórico e a presença.";
 
-      let quadro = [], fotos = {}, situacoes = [];
+      let quadro = [], fotos = {}, freqs = {}, situacoes = [];
+      let grau = "", ordem = { chave: "nome", sobe: true };
 
       const soDigitos = (t) => String(t || "").replace(/\D/g, "");
       const whats = (cel) => { const d = soDigitos(cel); return d.length >= 10 ? "https://wa.me/55" + d : ""; };
+      const semAcento = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const ORDEM_GRAU = { AM: 1, CM: 2, MM: 3 };
+
+      const COLUNAS = [
+        { chave: "nome", rotulo: "Irmão" },
+        { chave: "grau", rotulo: "Grau" },
+        { chave: "cargos", rotulo: "Cargo" },
+        { chave: null, rotulo: "Celular" },
+        ...(veFicha ? [{ chave: "presenca", rotulo: "Presença" }] : [])
+      ];
+
+      function desenharCabecalho() {
+        document.getElementById("cabecalhoLista").innerHTML = COLUNAS.map((c) => c.chave
+          ? `<th><button type="button" class="ordenar ${ordem.chave === c.chave ? "ativo" : ""}" data-ordem="${c.chave}">${c.rotulo}
+              <span aria-hidden="true">${ordem.chave === c.chave ? (ordem.sobe ? "▲" : "▼") : "↕"}</span></button></th>`
+          : `<th>${c.rotulo}</th>`).join("");
+      }
 
       async function carregar() {
-        const { data, error } = await sb.rpc("quadro_irmaos");
+        const [{ data, error }, fr] = await Promise.all([
+          sb.rpc("quadro_irmaos"),
+          veFicha ? sb.rpc("frequencia_irmaos") : Promise.resolve({ data: [] })
+        ]);
         if (error) return A.toast("Não carregou o quadro: " + error.message, true);
         quadro = data;
+        freqs = Object.fromEntries((fr.data || []).map((f) => [f.irmao_id, f]));
         fotos = await Ficha.urlsDasFotos(quadro.map((i) => i.foto_path));
         desenhar();
       }
 
+      function desenharResumo() {
+        const n = (g) => quadro.filter((i) => i.grau === g).length;
+        const comFreq = quadro.map((i) => freqs[i.id]).filter((f) => f && Number(f.sessoes));
+        const media = comFreq.length ? Math.round(comFreq.reduce((s, f) => s + Number(f.percentual), 0) / comFreq.length) : null;
+        document.getElementById("resumo").innerHTML = `
+          <div><strong>${quadro.length}</strong><span>no quadro</span></div>
+          <div><strong>${n("MM")}</strong><span>M∴M∴</span></div>
+          <div><strong>${n("CM")}</strong><span>C∴M∴</span></div>
+          <div><strong>${n("AM")}</strong><span>A∴M∴</span></div>
+          ${veFicha ? `<div><strong>${media === null ? "—" : media + "%"}</strong><span>presença média</span></div>` : ""}`;
+      }
+
+      function barra(f) {
+        if (!f || !Number(f.sessoes)) return '<span class="ajuda">—</span>';
+        const p = Number(f.percentual);
+        const nivel = p >= 75 ? "alta" : p >= 50 ? "media" : "baixa";
+        return `<div class="barra-presenca ${nivel}" title="${f.presentes} de ${f.sessoes} sessões">
+          <span style="width:${p}%"></span></div><strong class="pct">${p}%</strong>`;
+      }
+
       function desenhar() {
-        const termo = document.getElementById("busca").value.trim().toLowerCase()
-          .normalize("NFD").replace(/[̀-ͯ]/g, "");
-        const grau = document.getElementById("filtroGrau").value;
-        const lista = quadro.filter((i) => {
-          const texto = (i.nome + " " + (i.nome_tratamento || "") + " " + (i.cargos || "")).toLowerCase()
-            .normalize("NFD").replace(/[̀-ͯ]/g, "");
-          return (!termo || texto.includes(termo)) && (!grau || i.grau === grau);
-        });
-        document.getElementById("contagem").textContent = `${lista.length} de ${quadro.length} Irmãos`;
-        document.getElementById("quadro").innerHTML = lista.map((i) => {
+        desenharResumo();
+        desenharCabecalho();
+        const termo = semAcento(document.getElementById("busca").value.trim());
+        const valor = (i) => ordem.chave === "presenca" ? Number(freqs[i.id]?.percentual ?? -1)
+          : ordem.chave === "grau" ? ORDEM_GRAU[i.grau] || 0 : semAcento(i[ordem.chave]);
+        const lista = quadro
+          .filter((i) => (!termo || semAcento(i.nome + " " + (i.nome_tratamento || "") + " " + (i.cargos || "")).includes(termo)) && (!grau || i.grau === grau))
+          .sort((a, b) => {
+            const va = valor(a), vb = valor(b);
+            const r = typeof va === "number" ? va - vb : va === vb ? 0 : !va ? 1 : !vb ? -1 : va.localeCompare(vb);
+            return (ordem.sobe ? r : -r) || a.nome.localeCompare(b.nome);
+          });
+        document.getElementById("contagem").textContent = lista.length === quadro.length ? `${quadro.length} Irmãos` : `${lista.length} de ${quadro.length} Irmãos`;
+        document.getElementById("corpoLista").innerHTML = lista.map((i) => {
           const url = fotos[i.foto_path];
           const zap = whats(i.celular);
           return `
-            <article class="membro ${veFicha ? "clicavel" : ""}" data-id="${i.id}" ${veFicha ? 'tabindex="0" role="button"' : ""}>
-              ${url ? `<img class="avatar" src="${esc(url)}" alt="">` : `<div class="avatar sem-foto">${esc(i.nome[0])}</div>`}
-              <div class="membro-dados">
-                <h3>${esc(i.nome)}</h3>
-                <p class="membro-grau">${esc(A.NOMES_GRAU[i.grau] || "—")}${i.mestre_instalado ? " · M∴I∴" : ""}${i.situacao === "licenca" ? ' · <span class="licenca">licença</span>' : ""}</p>
-                ${i.cargos ? `<p class="membro-cargo">${esc(i.cargos)}</p>` : ""}
-                ${i.celular ? `<p class="membro-contato"><a href="tel:${esc(soDigitos(i.celular))}">${esc(i.celular)}</a>
-                  ${zap ? ` · <a href="${esc(zap)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</p>` : ""}
-              </div>
-            </article>`;
-        }).join("") || '<p class="ajuda">Nenhum Irmão encontrado.</p>';
+            <tr class="${veFicha ? "clicavel" : ""}" data-id="${i.id}" ${veFicha ? 'tabindex="0"' : ""}>
+              <td class="col-irmao"><div class="irmao-celula">
+                ${url ? `<img class="avatar" src="${esc(url)}" alt="">` : `<div class="avatar sem-foto">${esc(i.nome[0])}</div>`}
+                <div><strong>${esc(i.nome)}</strong>
+                  ${i.nome_tratamento ? `<small>${esc(i.nome_tratamento)}</small>` : ""}</div>
+              </div></td>
+              <td data-rotulo="Grau"><span class="chip chip-grau">${esc(A.NOMES_GRAU[i.grau] || "—")}</span>${i.mestre_instalado ? ' <span class="chip chip-grau">M∴I∴</span>' : ""}
+                ${i.situacao === "licenca" ? ' <span class="chip chip-alerta">licença</span>' : ""}</td>
+              <td data-rotulo="Cargo" class="col-cargo">${esc(i.cargos || "")}</td>
+              <td data-rotulo="Celular" class="col-contato">${i.celular ? `<a href="tel:${esc(soDigitos(i.celular))}">${esc(i.celular)}</a>
+                ${zap ? `<a class="zap" href="${esc(zap)}" target="_blank" rel="noopener" title="Abrir no WhatsApp">WhatsApp</a>` : ""}` : '<span class="ajuda">—</span>'}</td>
+              ${veFicha ? `<td data-rotulo="Presença" class="col-presenca">${barra(freqs[i.id])}</td>` : ""}
+            </tr>`;
+        }).join("") || `<tr><td colspan="${COLUNAS.length}" class="vazio">Nenhum Irmão encontrado.</td></tr>`;
       }
 
       document.getElementById("busca").addEventListener("input", desenhar);
-      document.getElementById("filtroGrau").addEventListener("change", desenhar);
+      document.getElementById("filtroGrau").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-grau]");
+        if (!b) return;
+        grau = b.dataset.grau;
+        document.querySelectorAll("#filtroGrau button").forEach((x) => x.classList.toggle("ativo", x === b));
+        desenhar();
+      });
+      document.getElementById("cabecalhoLista").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-ordem]");
+        if (!b) return;
+        const chave = b.dataset.ordem;
+        ordem = ordem.chave === chave ? { chave, sobe: !ordem.sobe } : { chave, sobe: chave !== "presenca" };
+        desenhar();
+      });
 
       // ---------- Ficha completa ----------
 
       const dialogo = document.getElementById("dialogoFicha");
-      let fichaAtual = null;
+      const painelDados = document.getElementById("fichaPainelDados");
+      let fichaAtual = null, salvar = null;
 
       async function abrirFicha(id) {
         if (!situacoes.length) situacoes = (await sb.from("situacoes").select("*").order("ordem")).data || [];
@@ -147,60 +215,67 @@
         if (error) return A.toast("Não abriu a ficha: " + error.message, true);
         const doQuadro = quadro.find((i) => i.id === id);
         const cargos = doQuadro?.cargos ? doQuadro.cargos.split(", ") : [];
-        document.getElementById("fichaTitulo").textContent = "Ir∴ " + irmao.nome;
-        document.getElementById("fichaResumo").textContent = [A.NOMES_GRAU[irmao.grau], irmao.mestre_instalado ? "Mestre Instalado" : "",
-          irmao.cim ? "CIM " + irmao.cim : "", ...cargos].filter(Boolean).join(" · ");
-        fichaAtual = { id, ficha: Ficha.montar(document.getElementById("fichaForm"), irmao, { modo: edita ? "editor" : "leitura", situacoes, cargos }) };
-        document.getElementById("barraSalvar").hidden = !edita;
-        document.getElementById("estadoFicha").textContent = "";
-        Ficha.montarFoto(document.getElementById("fichaFoto"), irmao, {
-          podeEditar: edita, toast: A.toast,
+        const freq = freqs[id] || null;
+
+        const fotoEl = Ficha.cabecalho(document.getElementById("fichaCabecalho"), irmao, { cargos, freq, situacoes });
+        Ficha.montarFoto(fotoEl, irmao, {
+          podeEditar: edita,
           gravarCaminho: async (caminho) => (await sb.from("irmaos").update({ foto_path: caminho }).eq("id", id)).error
         });
-        Ficha.montarFamiliares(document.getElementById("fichaFamiliares"), id, { podeEditar: edita, toast: A.toast });
+
+        // O painel de dados é reaproveitado: volta para fora das abas antes de remontar.
+        dialogo.append(painelDados);
+        painelDados.hidden = true;
+        const ficha = Ficha.montar(document.getElementById("fichaForm"), irmao, { modo: edita ? "editor" : "leitura", situacoes });
+        fichaAtual = { id, ficha };
+        document.getElementById("barraSalvar").hidden = !edita;
+
+        Ficha.montarAbas(document.getElementById("fichaAbas"), [
+          { id: "dados", titulo: "Dados", elemento: painelDados },
+          ...Ficha.abasDoHistorico(id, { editaTudo: edita, editaProprio: false, editaFamiliares: edita, freq })
+        ]);
+        salvar?.marcar();
         dialogo.showModal();
         dialogo.scrollTop = 0;
       }
 
-      if (veFicha) {
-        const quadroEl = document.getElementById("quadro");
-        quadroEl.addEventListener("click", (e) => {
-          if (e.target.closest("a")) return; // telefone e WhatsApp abrem direto
-          const card = e.target.closest(".membro");
-          if (card) abrirFicha(card.dataset.id);
+      if (edita) {
+        salvar = Ficha.ligarSalvar({
+          form: document.getElementById("fichaForm"),
+          botao: document.getElementById("salvarFicha"),
+          estado: document.getElementById("estadoFicha"),
+          ficha: () => fichaAtual?.ficha || { alteracoes: () => ({}), limparAlteracoes() {} },
+          gravar: async (mudou) => {
+            if ("email" in mudou && !confirm("O e-mail principal é o do login. Trocar o e-mail desliga a conta atual: o Irmão precisará de um novo convite. Continuar?")) return false;
+            const { data, error } = await sb.from("irmaos").update(mudou).eq("id", fichaAtual.id).select();
+            if (error) return error;
+            if (!data.length) return "sem permissão para essa mudança.";
+            return null;
+          }
         });
-        quadroEl.addEventListener("keydown", (e) => {
-          const card = e.target.closest(".membro");
-          if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirFicha(card.dataset.id); }
+      }
+
+      if (veFicha) {
+        const corpo = document.getElementById("corpoLista");
+        corpo.addEventListener("click", (e) => {
+          if (e.target.closest("a")) return; // telefone e WhatsApp abrem direto
+          const linha = e.target.closest("tr[data-id]");
+          if (linha) abrirFicha(linha.dataset.id);
+        });
+        corpo.addEventListener("keydown", (e) => {
+          const linha = e.target.closest("tr[data-id]");
+          if (linha && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirFicha(linha.dataset.id); }
         });
       }
 
       function fechar() {
-        if (fichaAtual && edita && Object.keys(fichaAtual.ficha.alteracoes()).length &&
-            !confirm("Há alterações não salvas nesta ficha. Fechar mesmo assim?")) return;
+        if (fichaAtual && salvar?.pendente() && !confirm("Há alterações não salvas nesta ficha. Fechar mesmo assim?")) return;
         dialogo.close();
         fichaAtual = null;
         carregar();
       }
       document.getElementById("fecharFicha").addEventListener("click", fechar);
       dialogo.addEventListener("cancel", (e) => { e.preventDefault(); fechar(); });
-
-      document.getElementById("fichaForm").addEventListener("input", () => {
-        if (!fichaAtual) return;
-        const n = Object.keys(fichaAtual.ficha.alteracoes()).length;
-        document.getElementById("estadoFicha").textContent = n ? `${n} ${n === 1 ? "campo alterado" : "campos alterados"}, ainda não salvos.` : "";
-      });
-      document.getElementById("salvarFicha").addEventListener("click", async () => {
-        const mudou = fichaAtual.ficha.alteracoes();
-        if (!Object.keys(mudou).length) return A.toast("Nada para salvar.");
-        if ("email" in mudou && !confirm("O e-mail principal é o do login. Trocar o e-mail desliga a conta atual: o Irmão precisará de um novo convite. Continuar?")) return;
-        const { data, error } = await sb.from("irmaos").update(mudou).eq("id", fichaAtual.id).select();
-        if (error) return A.toast("Não salvou: " + error.message, true);
-        if (!data.length) return A.toast("Não salvou: sem permissão para essa mudança.", true);
-        fichaAtual.ficha.limparAlteracoes(mudou);
-        document.getElementById("estadoFicha").textContent = "";
-        A.toast("Ficha salva.");
-      });
 
       await carregar();
     })();

@@ -100,9 +100,10 @@
     return perfil;
   }
 
-  // Aviso rápido no canto da tela ("Salvo.", erros).
+  // Aviso rápido no alto da tela ("Salvo.", erros). Textos que terminam em "…" são de andamento.
   let toastTimer = null;
   function toast(texto, erro) {
+    const andamento = !erro && /…$/.test(texto);
     let t = document.getElementById("toast");
     if (!t) {
       t = document.createElement("div");
@@ -114,10 +115,11 @@
     const pai = document.querySelector("dialog[open]") || document.body;
     if (t.parentElement !== pai) pai.appendChild(t);
     t.textContent = texto;
-    t.className = "toast" + (erro ? " erro" : "");
+    t.className = "toast" + (erro ? " erro" : andamento ? " info" : "");
     t.hidden = false;
+    t.style.animation = "none"; void t.offsetWidth; t.style.animation = ""; // repete a entrada
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, erro ? 7000 : 2200);
+    toastTimer = setTimeout(() => { t.hidden = true; }, erro ? 8000 : andamento ? 15000 : 3500);
   }
 
   window.Alvorada = { configurado, raiz, cliente: obterCliente, exigirLogin, sair, escapar, enderecoDeVolta, NOMES_GRAU, toast };

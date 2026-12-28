@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="area-irmaos">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -26,7 +26,7 @@
   </header>
 
   <main>
-    <section class="capa-irmaos">
+    <section class="capa-irmaos capa-compacta">
       <div class="container">
         <h1>Meu cadastro</h1>
         <p>Confira e complete os seus dados. Os campos com 🔒 só o Secretário corrige: se algum estiver errado, avise-o.</p>
@@ -35,20 +35,18 @@
 
     <section class="secao secao-config">
       <div class="container">
-        <div class="ficha-topo">
-          <div id="foto"></div>
-          <div>
-            <h2 id="nome" class="ficha-nome"></h2>
-            <p id="resumo" class="ajuda"></p>
+        <div id="cabecalho"></div>
+        <div id="abas"></div>
+
+        <div id="painelDados" hidden>
+          <form id="ficha" class="ficha" onsubmit="return false"></form>
+          <div class="barra-salvar">
+            <button type="button" class="botao" id="salvar">Salvar alterações</button>
+            <span id="estado" class="estado-salvar"></span>
           </div>
         </div>
-        <form id="ficha" class="ficha"></form>
-        <div class="barra-salvar">
-          <button type="button" class="botao" id="salvar">Salvar alterações</button>
-          <span class="ajuda" id="estado"></span>
-        </div>
-        <div id="familiares"></div>
-        <p class="ajuda nota-lgpd">Os seus dados ficam só na Área dos Irmãos. O quadro mostra a todos os Irmãos apenas o nome, o grau, o cargo, o celular e a foto; a ficha completa e os familiares, só a Secretaria, a Chancelaria e o Ven∴M∴.</p>
+
+        <p class="ajuda nota-lgpd">Os seus dados ficam só na Área dos Irmãos. O quadro mostra a todos os Irmãos apenas o nome, o grau, o cargo, o celular e a foto; a ficha completa, o histórico e a presença, só a Secretaria, a Chancelaria e o Ven∴M∴.</p>
       </div>
     </section>
   </main>
@@ -74,43 +72,38 @@
         return;
       }
       const sb = A.cliente();
-      const [{ data: irmao, error }, { data: situacoes }] = await Promise.all([
+      const [{ data: irmao, error }, { data: situacoes }, freq] = await Promise.all([
         sb.from("irmaos").select("*").eq("id", perfil.id).single(),
-        sb.from("situacoes").select("*").order("ordem")
+        sb.from("situacoes").select("*").order("ordem"),
+        Ficha.frequenciaDe(perfil.id)
       ]);
       if (error) { A.toast("Não carregou o cadastro: " + error.message, true); return; }
 
-      document.getElementById("nome").textContent = "Ir∴ " + irmao.nome;
-      document.getElementById("resumo").textContent =
-        [A.NOMES_GRAU[irmao.grau], irmao.mestre_instalado ? "Mestre Instalado" : "", irmao.cim ? "CIM " + irmao.cim : "", ...perfil.cargos]
-          .filter(Boolean).join(" · ");
-
-      const ficha = Ficha.montar(document.getElementById("ficha"), irmao, { modo: "proprio", situacoes, cargos: perfil.cargos });
-      const estado = document.getElementById("estado");
-      const marcar = () => {
-        const n = Object.keys(ficha.alteracoes()).length;
-        estado.textContent = n ? `${n} ${n === 1 ? "campo alterado" : "campos alterados"}, ainda não salvos.` : "";
-      };
-      document.getElementById("ficha").addEventListener("input", marcar);
-      document.getElementById("ficha").addEventListener("change", marcar);
-      window.addEventListener("beforeunload", (e) => { if (Object.keys(ficha.alteracoes()).length) e.preventDefault(); });
-
-      document.getElementById("salvar").addEventListener("click", async () => {
-        const mudou = ficha.alteracoes();
-        if (!Object.keys(mudou).length) return A.toast("Nada para salvar.");
-        const { error } = await sb.rpc("atualizar_meu_cadastro", { p_dados: mudou });
-        if (error) return A.toast("Não salvou: " + error.message, true);
-        ficha.limparAlteracoes(mudou);
-        marcar();
-        A.toast("Cadastro salvo.");
-      });
-
-      Ficha.montarFoto(document.getElementById("foto"), irmao, {
+      const fotoEl = Ficha.cabecalho(document.getElementById("cabecalho"), irmao, { cargos: perfil.cargos, freq, situacoes });
+      Ficha.montarFoto(fotoEl, irmao, {
         podeEditar: true,
-        toast: A.toast,
         gravarCaminho: async (caminho) => (await sb.rpc("atualizar_meu_cadastro", { p_dados: { foto_path: caminho } })).error
       });
-      Ficha.montarFamiliares(document.getElementById("familiares"), irmao.id, { podeEditar: true, toast: A.toast });
+
+      const ficha = Ficha.montar(document.getElementById("ficha"), irmao, { modo: "proprio", situacoes });
+      const salvar = Ficha.ligarSalvar({
+        form: document.getElementById("ficha"),
+        botao: document.getElementById("salvar"),
+        estado: document.getElementById("estado"),
+        ficha: () => ficha,
+        gravar: async (mudou) => (await sb.rpc("atualizar_meu_cadastro", { p_dados: mudou })).error
+      });
+      window.addEventListener("beforeunload", (e) => { if (salvar.pendente()) e.preventDefault(); });
+
+      Ficha.montarAbas(document.getElementById("abas"), [
+        { id: "dados", titulo: "Dados", elemento: document.getElementById("painelDados") },
+        ...Ficha.abasDoHistorico(irmao.id, {
+          editaTudo: perfil.pode("membros_editar"),
+          editaProprio: perfil.pode("meu_historico"),
+          editaFamiliares: true,
+          freq
+        })
+      ]);
     })();
   </script>
 </body>
