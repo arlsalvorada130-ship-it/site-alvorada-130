@@ -114,20 +114,23 @@
       const emVigor = (g) => g.inicio <= hoje && (!g.fim || g.fim >= hoje);
 
       async function carregar() {
-        const [areas, situacoes, cargos, gestoes, cargosIrmao, irmaos, registro] = await Promise.all([
+        const [areas, situacoes, cargos, gestoes, cargosIrmao, irmaos, registro, contas] = await Promise.all([
           sb.from("areas").select("*").order("ordem"),
           sb.from("situacoes").select("*").order("ordem"),
           sb.from("cargos").select("*").order("ordem"),
           sb.from("gestoes").select("*").order("inicio", { ascending: false }),
           sb.from("cargos_irmao").select("*"),
           sb.from("irmaos").select("*").order("nome"),
-          sb.from("registro").select("*").order("quando", { ascending: false }).limit(60)
+          sb.from("registro").select("*").order("quando", { ascending: false }).limit(60),
+          sb.rpc("contas_irmaos")
         ]);
         const erro = [areas, situacoes, cargos, gestoes, cargosIrmao, irmaos, registro].find((r) => r.error);
         if (erro) { toast("Não carregou: " + erro.error.message, true); return; }
+        // Sem o 03-convites.sql a coluna de acesso fica sem datas, mas o resto funciona.
+        const contasPorIrmao = Object.fromEntries((contas.error ? [] : contas.data || []).map((c) => [c.irmao_id, c]));
         Object.assign(dados, {
           areas: areas.data, situacoes: situacoes.data, cargos: cargos.data, gestoes: gestoes.data,
-          cargosIrmao: cargosIrmao.data, irmaos: irmaos.data, registro: registro.data
+          cargosIrmao: cargosIrmao.data, irmaos: irmaos.data, registro: registro.data, contas: contasPorIrmao
         });
         renderIrmaos(); renderAcesso(); renderSituacoes(); renderGestoes(); renderRegistro();
       }
@@ -145,22 +148,74 @@
 
       // ---------- Irmãos e contas ----------
 
+      const dataHora = (d) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+      const soData = (d) => new Date(d).toLocaleDateString("pt-BR");
+
+      // Situação do acesso: nunca convidado / convidado sem entrar / último login.
+      function celulaAcesso(i) {
+        const c = dados.contas[i.id];
+        let situacao, botao;
+        if (!i.user_id) {
+          situacao = '<span class="acesso acesso-nao">Sem convite</span>';
+          botao = i.email ? "Convidar" : "";
+        } else if (c && c.ultimo_login) {
+          situacao = `<span class="acesso acesso-ok">Entrou</span><small>Último login: ${dataHora(c.ultimo_login)}</small>`;
+          botao = "Nova senha";
+        } else if (c) {
+          const quando = c.convidado_em || c.conta_criada_em;
+          situacao = `<span class="acesso acesso-espera">Convidado</span><small>${quando ? "Em " + soData(quando) + " · " : ""}ainda não entrou</small>`;
+          botao = "Reenviar";
+        } else {
+          situacao = '<span class="acesso acesso-espera">Conta criada</span>';
+          botao = "Reenviar";
+        }
+        const titulo = { "Convidar": "Enviar o convite por e-mail", "Reenviar": "Enviar o convite de novo",
+                         "Nova senha": "Enviar um e-mail para ele criar uma senha nova" }[botao];
+        return `<div class="celula-acesso">${situacao}${botao
+          ? `<button type="button" class="botao-pequeno" data-convidar="${i.id}" title="${titulo}">${botao}</button>`
+          : '<small>Grave o e-mail para convidar</small>'}</div>`;
+      }
+
+      async function convidar(id, botao) {
+        const irmao = dados.irmaos.find((i) => i.id === id);
+        if (!irmao?.email) return toast("Grave o e-mail do Irmão antes de convidar.", true);
+        const texto = irmao.user_id && dados.contas[id]?.ultimo_login
+          ? `Enviar para ${irmao.email} um e-mail para o Ir∴ ${irmao.nome} criar uma senha nova?`
+          : `Enviar o convite da Área dos Irmãos para ${irmao.email} (Ir∴ ${irmao.nome})?`;
+        if (!confirm(texto)) return;
+        botao.disabled = true;
+        botao.textContent = "Enviando…";
+        const { data, error } = await sb.functions.invoke("convidar", { body: { irmao_id: id } });
+        if (error) {
+          let motivo = error.message;
+          try { motivo = (await error.context.json()).erro || motivo; } catch (_) { /* resposta sem JSON */ }
+          if (/failed to send|fetch/i.test(motivo)) motivo = "a função de convite não respondeu. Ela já foi instalada no Supabase?";
+          toast("Não enviou: " + motivo, true);
+        } else {
+          toast(data.tipo === "nova_senha" ? "E-mail de nova senha enviado para " + data.email + "." : "Convite enviado para " + data.email + ".");
+        }
+        await carregar();
+      }
+
       function renderIrmaos() {
         const el = document.getElementById("aba-irmaos");
-        const ligadas = dados.irmaos.filter((i) => i.user_id).length;
+        const entraram = dados.irmaos.filter((i) => dados.contas[i.id]?.ultimo_login).length;
+        const convidados = dados.irmaos.filter((i) => i.user_id).length;
         el.innerHTML = `
           <p class="explica">O <strong>e-mail</strong> liga o Irmão à conta dele: quando ele aceita o convite com esse e-mail, entra como esse Irmão.
-          <strong>Administradores</strong> entram em tudo, sem depender de cargo. ${ligadas} de ${dados.irmaos.length} Irmãos já têm conta.</p>
+          <strong>Administradores</strong> entram em tudo, sem depender de cargo.
+          ${convidados} de ${dados.irmaos.length} Irmãos convidados; ${entraram} ${entraram === 1 ? "já entrou" : "já entraram"}.</p>
           <details class="como-convidar"><summary>Como convidar um Irmão</summary>
             <ol>
-              <li>Grave o e-mail dele aqui.</li>
-              <li>No Supabase: <em>Authentication → Users → Add user → Send invitation</em>, com o mesmo e-mail.</li>
-              <li>Ele recebe o e-mail, clica no link e cria a senha. A coluna "Conta" passa para "Ligada".</li>
+              <li>Grave o e-mail dele na coluna E-mail.</li>
+              <li>Clique em <strong>Convidar</strong>. Ele recebe o e-mail da Loja, clica no link e cria a senha.</li>
+              <li>Quando ele entrar pela primeira vez, a coluna Acesso passa para "Entrou", com a data do último login.</li>
+              <li>Se o convite se perder ou expirar, clique em <strong>Reenviar</strong>. Se ele esquecer a senha, <strong>Nova senha</strong>.</li>
             </ol>
           </details>
           <div class="tabela-rolagem">
           <table class="tabela">
-            <thead><tr><th>Nome</th><th>CIM</th><th>Grau</th><th>Situação</th><th>E-mail</th><th>Conta</th><th>Admin</th></tr></thead>
+            <thead><tr><th>Nome</th><th>CIM</th><th>Grau</th><th>Situação</th><th>E-mail</th><th>Acesso</th><th>Admin</th></tr></thead>
             <tbody>${dados.irmaos.map((i) => `
               <tr data-id="${i.id}">
                 <td><input data-campo="nome" value="${esc(i.nome)}" aria-label="Nome"></td>
@@ -169,7 +224,7 @@
                 <td><select data-campo="situacao" aria-label="Situação">${dados.situacoes.map((s) =>
                   `<option value="${s.codigo}" ${s.codigo === i.situacao ? "selected" : ""}>${esc(s.nome)}</option>`).join("")}</select></td>
                 <td><input data-campo="email" type="email" value="${esc(i.email)}" placeholder="e-mail do convite" aria-label="E-mail"></td>
-                <td>${i.user_id ? '<span class="selo selo-ativo">Ligada</span>' : '<span class="selo selo-breve">—</span>'}</td>
+                <td>${celulaAcesso(i)}</td>
                 <td class="centro"><input type="checkbox" data-campo="admin" ${i.admin ? "checked" : ""} aria-label="Administrador"></td>
               </tr>`).join("")}
             </tbody>
@@ -199,6 +254,8 @@
             await gravar(sb.from("irmaos").update({ [campo.dataset.campo]: valor }).eq("id", id));
           });
         });
+        el.querySelectorAll("[data-convidar]").forEach((b) =>
+          b.addEventListener("click", () => convidar(b.dataset.convidar, b)));
         el.querySelector("#formNovoIrmao").addEventListener("submit", async (e) => {
           e.preventDefault();
           const f = new FormData(e.target);
@@ -392,7 +449,9 @@
               <tr>
                 <td>${new Date(r.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td>
                 <td>${esc(r.quem_nome || "Sistema")}</td>
-                <td>${esc((NOMES_ACAO[r.acao] || r.acao) + " " + (NOMES_TABELA[r.tabela] || r.tabela) + " — " + resumoMudanca(r))}</td>
+                <td>${esc(r.tabela === "convites"
+                  ? (r.depois?.tipo === "nova_senha" ? "enviou e-mail de nova senha" : "enviou convite") + " — " + (r.depois?.nome || "") + " (" + (r.depois?.email || "") + ")"
+                  : (NOMES_ACAO[r.acao] || r.acao) + " " + (NOMES_TABELA[r.tabela] || r.tabela) + " — " + resumoMudanca(r))}</td>
               </tr>`).join("") || '<tr><td colspan="3">Nenhuma mudança ainda.</td></tr>'}
             </tbody>
           </table></div>`;
